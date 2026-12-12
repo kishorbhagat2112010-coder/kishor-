@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sky Radar</title>
+<meta name="claude:search" content="A live polar radar screen that plots the Sun, Moon and visible planets by compass direction and height above your horizon, computed from your location and the current time. Pick an object and a height to watch, and the page beeps and flashes when it climbs above that height. Looks like an air-traffic radar display. Also called sky tracker, planet alarm, overhead alert.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#dde3e8; --panel:#eef2f5; --panel2:#d6dde3; --line:#aab6c0; --text:#1c2530; --muted:#5d6b78;
+  --accent:#3f7fa6; --accent2:#8fa9b8; --warn:#9a6a1f;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#14181d; --panel:#20262c; --panel2:#171b1f; --line:#3a434c; --text:#e1e7ec; --muted:#8793a0;
+    --accent:#8fd9ff; --accent2:#4e6a78; --warn:#ffb94d; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14181d; --panel:#20262c; --panel2:#171b1f; --line:#3a434c; --text:#e1e7ec; --muted:#8793a0;
+  --accent:#8fd9ff; --accent2:#4e6a78; --warn:#ffb94d; color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:'JetBrains Mono', ui-monospace, monospace;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  -webkit-text-size-adjust:100%;
+}
+h1,h2,.label{font-family:'Space Grotesk',sans-serif}
+.wrap{max-width:460px; margin:0 auto; padding:22px 18px 40px}
+header{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:4px}
+h1{font-size:1.3rem; margin:0; font-weight:700; letter-spacing:-0.01em}
+.sub{color:var(--muted); font-size:0.82rem; margin:0 0 18px}
+.panel{background:linear-gradient(155deg, var(--panel), var(--panel2)); border:1px solid var(--line); border-top-color:color-mix(in srgb, var(--line) 40%, white); border-radius:14px; padding:16px; margin-bottom:14px; box-shadow:0 1px 0 rgba(255,255,255,0.08) inset, 0 6px 16px rgba(0,0,0,0.18)}
+.radar-shell{background:radial-gradient(circle at 32% 28%, #2a3038, #0a0d10 70%); border-radius:50%; padding:4px; border:2px solid; border-image:linear-gradient(145deg,#c7d2d9,#4a5560,#8d99a3) 1; box-shadow:inset 0 0 40px rgba(143,217,255,0.12), 0 4px 18px rgba(0,0,0,0.35); margin:0 auto 10px; width:min(100%,360px); position:relative}
+svg{display:block; width:100%; height:auto}
+.sweep{transform-origin:200px 200px; animation:spin 6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ring{fill:none; stroke:#333d44; stroke-width:1}
+.crosshair{stroke:#333d44; stroke-width:1}
+.dot{cursor:default; filter:drop-shadow(0 0 2px rgba(255,255,255,0.5))}
+.dotlabel{font-family:'JetBrains Mono',monospace; font-size:11px; fill:#aebcc6}
+.compass{font-family:'Space Grotesk',sans-serif; font-size:13px; fill:#8793a0; font-weight:700}
+.rowline{display:flex; justify-content:space-between; align-items:flex-start; padding:9px 0; border-bottom:1px solid var(--line); font-size:0.86rem; gap:10px}
+.rowline:last-child{border-bottom:none}
+.objname{display:flex; align-items:center; gap:8px; font-family:'Space Grotesk',sans-serif; font-weight:500}
+.desc{font-size:0.7rem; color:var(--muted); margin:2px 0 0 18px}
+.swatch{width:10px; height:10px; border-radius:50%; flex:none}
+.below{color:var(--muted)}
+.stat{text-align:right; min-width:118px; font-size:0.8rem; color:var(--muted); line-height:1.5}
+.stat b{color:var(--text); font-weight:600}
+select, input[type=number]{
+  background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px;
+  padding:7px 9px; font-family:inherit; font-size:0.85rem;
+}
+.ctrl-row{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px}
+button{
+  background:linear-gradient(165deg, color-mix(in srgb, var(--accent) 85%, white), var(--accent2));
+  color:#101418; border:1px solid color-mix(in srgb, var(--accent2) 60%, black); border-radius:8px; padding:9px 14px;
+  font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:0.85rem; cursor:pointer;
+  box-shadow:0 1px 0 rgba(255,255,255,0.4) inset, 0 2px 4px rgba(0,0,0,0.25);
+}
+button.ghost{background:linear-gradient(165deg, var(--panel), var(--panel2)); color:var(--text); border:1px solid var(--line); font-weight:500; box-shadow:0 1px 0 rgba(255,255,255,0.1) inset}
+.status{font-size:0.8rem; color:var(--muted); line-height:1.5}
+.status.live{color:var(--accent)}
+.alertbar{display:none; background:var(--warn); color:#1a1200; border-radius:10px; padding:10px 12px; font-size:0.85rem; font-weight:600; margin-bottom:14px; font-family:'Space Grotesk',sans-serif}
+.alertbar.show{display:block}
+.foot{color:var(--muted); font-size:0.76rem; line-height:1.5; margin-top:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Sky Radar</h1></header>
+<p class="sub">Live headings and heights of the Sun, Moon and planets, from where you are, right now.</p>
+
+<div id="alertbar" class="alertbar"></div>
+
+<div class="panel">
+  <div class="radar-shell">
+    <svg viewBox="0 0 400 400">
+      <circle class="ring" cx="200" cy="200" r="180"/>
+      <circle class="ring" cx="200" cy="200" r="120"/>
+      <circle class="ring" cx="200" cy="200" r="60"/>
+      <line class="crosshair" x1="200" y1="20" x2="200" y2="380"/>
+      <line class="crosshair" x1="20" y1="200" x2="380" y2="200"/>
+      <text class="compass" x="200" y="16" text-anchor="middle">N</text>
+      <text class="compass" x="392" y="205" text-anchor="start">E</text>
+      <text class="compass" x="200" y="398" text-anchor="middle">S</text>
+      <text class="compass" x="8" y="205" text-anchor="end">W</text>
+      <g class="sweep"><line x1="200" y1="200" x2="200" y2="20" stroke="#9fe3ff" stroke-width="1.5" opacity="0.6"/></g>
+      <g id="dots"></g>
+    </svg>
+  </div>
+  <div id="status" class="status">Tap "Use my location" to start the radar.</div>
+</div>
+
+<div class="panel">
+  <div class="ctrl-row">
+    <button id="locbtn">Use my location</button>
+    <button id="notifbtn" class="ghost">Enable alert sound &amp; notification</button>
+  </div>
+  <div class="ctrl-row">
+    <span class="label" style="font-size:0.85rem">Alert me when</span>
+    <select id="watchObj"></select>
+    <span class="label" style="font-size:0.85rem">climbs above</span>
+    <input id="watchAlt" type="number" min="0" max="89" value="25" style="width:60px">°
+  </div>
+  <div class="foot" id="manualfoot"></div>
+</div>
+
+<div class="panel" id="list"></div>
+
+<p class="foot">Positions use standard low-precision orbital formulas (no network needed), accurate to roughly a degree — close enough to know an object is overhead, not for a telescope. The ISS isn't included: tracking it accurately needs a live orbital-data feed this page doesn't have. This page only alerts while it stays open in a tab; it can't wake your phone in the background.</p>
+</div>
+
+<script>
+const RAD=Math.PI/180, DEGf=180/Math.PI;
+const sind=x=>Math.sin(x*RAD), cosd=x=>Math.cos(x*RAD);
+const atan2d=(y,x)=>Math.atan2(y,x)*DEGf, asind=x=>Math.asin(Math.max(-1,Math.min(1,x)))*DEGf, acosd=x=>Math.acos(Math.max(-1,Math.min(1,x)))*DEGf;
+const norm=x=>{x=x%360; return x<0?x+360:x;};
+function keplerE(M,e){
+  let E=M+(1/RAD)*e*sind(M)*(1+e*cosd(M));
+  for(let i=0;i<6;i++){ let dE=(E-(1/RAD)*e*sind(E)-M)/(1-e*cosd(E)); E-=dE; }
+  return E;
+}
+function j2000(date){ return (date.getTime()-946728000000)/86400000; }
+
+const ELEMENTS={
+  sun:    d=>({N:0, i:0, w:282.9404+4.70935e-5*d, a:1, e:0.016709-1.151e-9*d, M:norm(356.0470+0.9856002585*d)}),
+  mercury:d=>({N:norm(48.3313+3.24587e-5*d), i:7.0047+5.00e-8*d, w:29.1241+1.01444e-5*d, a:0.387098, e:0.205635+5.59e-10*d, M:norm(168.6562+4.0923344368*d)}),
+  venus:  d=>({N:norm(76.6799+2.46590e-5*d), i:3.3946+2.75e-8*d, w:54.8910+1.38374e-5*d, a:0.723330, e:0.006773-1.302e-9*d, M:norm(48.0052+1.6021302244*d)}),
+  mars:   d=>({N:norm(49.5574+2.11081e-5*d), i:1.8497-1.78e-8*d, w:286.5016+2.92961e-5*d, a:1.523688, e:0.093405+2.516e-9*d, M:norm(18.6021+0.5240207766*d)}),
+  jupiter:d=>({N:norm(100.4542+2.76854e-5*d), i:1.3030-1.557e-7*d, w:273.8777+1.64505e-5*d, a:5.20256, e:0.048498+4.469e-9*d, M:norm(19.8950+0.0830853001*d)}),
+  saturn: d=>({N:norm(113.6634+2.38980e-5*d), i:2.4886-1.081e-7*d, w:339.3939+2.97661e-5*d, a:9.55475, e:0.055546-9.499e-9*d, M:norm(316.9670+0.0334442282*d)}),
+  moon:   d=>({N:norm(125.1228-0.0529538083*d), i:5.1454, w:norm(318.0634+0.1643573223*d), a:60.2666, e:0.054900, M:norm(115.3654+13.0649929509*d)})
+};
+const META={
+  sun:{name:'Sun', color:'#ffd34d', desc:'Our star, at the centre of the solar system'},
+  moon:{name:'Moon', color:'#eef2f5', desc:"Earth's only natural satellite"},
+  mercury:{name:'Mercury', color:'#9aa6b2', desc:'Smallest planet, closest to the Sun'},
+  venus:{name:'Venus', color:'#f5f1d8', desc:'Hottest planet, wrapped in thick cloud'},
+  mars:{name:'Mars', color:'#ff6b4a', desc:'The Red Planet, a cold desert world'},
+  jupiter:{name:'Jupiter', color:'#e0b873', desc:'Largest planet, a gas giant with dozens of moons'},
+  saturn:{name:'Saturn', color:'#d9c38a', desc:'Known for its wide, bright ring system'}
+};
+
+function sunLonR(d){
+  const el=ELEMENTS.sun(d);
+  const E=keplerE(el.M,el.e);
+  const xv=cosd(E)-el.e, yv=Math.sqrt(1-el.e*el.e)*sind(E);
+  const r=Math.hypot(xv,yv), v=norm(atan2d(yv,xv));
+  return {lon:norm(v+el.w), r};
+}
+
+function bodyRaDec(name,d,sun){
+  const el=ELEMENTS[name](d);
+  const E=keplerE(el.M,el.e);
+  const xv=el.a*(cosd(E)-el.e), yv=el.a*Math.sqrt(1-el.e*el.e)*sind(E);
+  const r=Math.hypot(xv,yv), v=norm(atan2d(yv,xv));
+  const vw=v+el.w;
+  let xh=r*(cosd(el.N)*cosd(vw)-sind(el.N)*sind(vw)*cosd(el.i));
+  let yh=r*(sind(el.N)*cosd(vw)+cosd(el.N)*sind(vw)*cosd(el.i));
+  let zh=r*(sind(vw)*sind(el.i));
+  let xg=xh, yg=yh, zg=zh;
+  if(name!=='moon' && name!=='sun'){
+    xg+=sun.r*cosd(sun.lon); yg+=sun.r*sind(sun.lon);
+  }
+  const lon=norm(atan2d(yg,xg)), lat=atan2d(zg,Math.hypot(xg,yg)), rg=Math.hypot(xg,yg,zg);
+  const ecl=23.4393-3.563e-7*d;
+  const xe=rg*cosd(lon)*cosd(lat);
+  const ye=rg*(sind(lon)*cosd(lat)*cosd(ecl)-sind(lat)*sind(ecl));
+  const ze=rg*(sind(lon)*cosd(lat)*sind(ecl)+sind(lat)*cosd(ecl));
+  const dist = name==='moon' ? rg*4.2588e-5 : rg;
+  return { ra:norm(atan2d(ye,xe)), dec:asind(ze/rg), dist };
+}
+
+function altAz(ra,dec,lat,lon,d){
+  const gmst=norm(280.46061837+360.98564736629*d);
+  const lst=norm(gmst+lon);
+  const ha=norm(lst-ra);
+  const alt=asind(sind(dec)*sind(lat)+cosd(dec)*cosd(lat)*cosd(ha));
+  let az=acosd((sind(dec)-sind(alt)*sind(lat))/(cosd(alt)*cosd(lat)));
+  if(sind(ha)>0) az=360-az;
+  return {alt,az};
+}
+
+let LAT=null, LON=null, watching=null, wasAbove={}, audioCtx=null, notifOK=false;
+const bodies=['sun','moon','mercury','venus','mars','jupiter','saturn'];
+const sel=document.getElementById('watchObj');
+bodies.forEach(k=>{ const o=document.createElement('option'); o.value=k; o.textContent=META[k].name; sel.appendChild(o); });
+sel.value='jupiter';
+
+function beep(){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.frequency.value=880; o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(0.0001,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.25,audioCtx.currentTime+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.5);
+    o.start(); o.stop(audioCtx.currentTime+0.55);
+  }catch(e){}
+}
+
+document.getElementById('notifbtn').addEventListener('click', async ()=>{
+  try{ audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
+  if('Notification' in window){
+    const p=await Notification.requestPermission();
+    notifOK = p==='granted';
+  }
+  beep();
+  document.getElementById('notifbtn').textContent = notifOK ? 'Alerts enabled' : 'Sound enabled (notifications blocked)';
+});
+
+document.getElementById('locbtn').addEventListener('click', ()=>{
+  const st=document.getElementById('status');
+  if(!navigator.geolocation){ st.textContent='Geolocation not available here — enter coordinates below.'; showManual(); return; }
+  st.textContent='Locating…';
+  navigator.geolocation.getCurrentPosition(
+    p=>{ LAT=p.coords.latitude; LON=p.coords.longitude; st.textContent='Live.'; st.className='status live'; start(); },
+    err=>{ st.textContent='Location not available ('+err.message+'). Enter coordinates below.'; showManual(); }
+  );
+});
+
+function showManual(){
+  const f=document.getElementById('manualfoot');
+  f.innerHTML='Latitude <input id="mlat" type="number" step="0.01" style="width:80px"> Longitude <input id="mlon" type="number" step="0.01" style="width:80px"> <button class="ghost" id="muse">Use</button>';
+  document.getElementById('muse').addEventListener('click', ()=>{
+    LAT=parseFloat(document.getElementById('mlat').value);
+    LON=parseFloat(document.getElementById('mlon').value);
+    if(isFinite(LAT)&&isFinite(LON)){ document.getElementById('status').textContent='Live.'; document.getElementById('status').className='status live'; start(); }
+  });
+}
+
+let timer=null;
+function start(){ if(timer) clearInterval(timer); tick(); timer=setInterval(tick,8000); }
+
+function tick(){
+  if(LAT===null) return;
+  const d=j2000(new Date());
+  const sun=sunLonR(d);
+  const dotsEl=document.getElementById('dots'), listEl=document.getElementById('list');
+  dotsEl.innerHTML=''; listEl.innerHTML='';
+  bodies.forEach(k=>{
+    const eq = k==='sun' ? {ra:norm(atan2d(sun.r*sind(sun.lon)*cosd(23.4393),sun.r*cosd(sun.lon))), dec:asind(sind(sun.lon)*sind(23.4393)), dist:sun.r} : bodyRaDec(k,d,sun);
+    const pos=altAz(eq.ra,eq.dec,LAT,LON,d);
+    const row=document.createElement('div'); row.className='rowline';
+    const above = pos.alt>=0;
+    row.innerHTML=`<div>
+        <div class="objname ${above?'':'below'}"><span class="swatch" style="background:${META[k].color}"></span>${META[k].name}</div>
+        <div class="desc">${META[k].desc}</div>
+      </div>
+      <div class="stat ${above?'':'below'}">${above? ('<b>'+pos.alt.toFixed(0)+'°</b> up, '+compass(pos.az)) : 'below horizon'}<br>${eq.dist.toFixed(3)} AU</div>`;
+    listEl.appendChild(row);
+    if(above){
+      const r=180*(90-pos.alt)/90;
+      const x=200+r*sind(pos.az), y=200-r*cosd(pos.az);
+      const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',k==='sun'||k==='moon'?7:5);
+      c.setAttribute('fill',META[k].color); c.setAttribute('class','dot');
+      dotsEl.appendChild(c);
+      const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+      t.setAttribute('x',x+9); t.setAttribute('y',y+4); t.setAttribute('class','dotlabel');
+      t.textContent=META[k].name; dotsEl.appendChild(t);
+    }
+    if(k===sel.value){
+      const threshold=parseFloat(document.getElementById('watchAlt').value)||0;
+      const isAbove = above && pos.alt>=threshold;
+      if(isAbove && !wasAbove[k]){
+        fireAlert(META[k].name, pos.alt, pos.az);
+      }
+      wasAbove[k]=isAbove;
+    }
+  });
+}
+
+function compass(az){
+  const dirs=['N','NE','E','SE','S','SW','W','NW'];
+  return dirs[Math.round(az/45)%8];
+}
+
+function fireAlert(name,alt,az){
+  const bar=document.getElementById('alertbar');
+  bar.textContent=`${name} just climbed above your watch height — ${alt.toFixed(0)}° up, ${compass(az)}.`;
+  bar.classList.add('show');
+  beep();
+  if(notifOK){
+    try{ new Notification('Sky Radar', {body:`${name} is now ${alt.toFixed(0)}° above the horizon, ${compass(az)}.`}); }catch(e){}
+  }
+}
+
+sel.addEventListener('change', ()=>{ wasAbove={}; document.getElementById('alertbar').classList.remove('show'); });
+document.getElementById('watchAlt').addEventListener('change', ()=>{ wasAbove={}; });
+</script>
+</body>
+</html>
