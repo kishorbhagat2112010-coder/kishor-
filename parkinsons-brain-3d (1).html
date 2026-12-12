@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Parkinson’s Disease: A 3D Brain Model</title>
+<meta name="claude:search" content="An interactive 3D glass-style brain showing how Parkinson's disease affects the brain. Rotate and zoom the model, then drag a slider to reduce the dopamine neurons in the substantia nigra and watch dopamine flow to the striatum fade. Includes short notes on symptoms and treatment. Glowing amber and teal on a deep navy stage, made for biology revision.">
+<style>
+:root{
+  --paper:#eef2f7;--card:#fff;--ink:#1b2742;--muted:#55627e;--line:#cfd8e6;--amber:#d98e00;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#0b1020;--card:#151d33;--ink:#e8edf7;--muted:#a3b0c8;--line:#27324f;--amber:#f2b53a}}
+:root[data-theme="dark"]{--paper:#0b1020;--card:#151d33;--ink:#e8edf7;--muted:#a3b0c8;--line:#27324f;--amber:#f2b53a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:18px 14px 40px}
+h1,h2{font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif;margin:0;line-height:1.2}
+h1{font-size:clamp(1.8rem,5.5vw,2.9rem)}
+.lead{color:var(--muted);margin:8px 0 14px;max-width:62ch}
+#stage{position:relative;height:min(64vh,540px);min-height:340px;border-radius:12px;overflow:hidden;touch-action:none;cursor:grab;background:radial-gradient(ellipse at 50% 40%,#1b2a52 0%,#0a1020 70%);border:1px solid #27324f}
+#stage canvas{display:block;width:100%;height:100%}
+.ctrl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+.ctrl button{background:rgba(20,30,58,.85);color:#e8edf7;border-color:#34426b}
+button:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+button[aria-pressed="true"]{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
+.key{position:absolute;left:12px;bottom:10px;display:flex;flex-direction:column;gap:3px;font-size:.85rem;color:#c3cde4;pointer-events:none}
+.key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:14px}
+.panel label{font-weight:600}
+input[type=range]{width:100%;margin:10px 0 4px;accent-color:var(--amber)}
+.ends{display:flex;justify-content:space-between;color:var(--muted);font-size:.88rem}
+#state{margin:10px 0 0;border-left:5px solid var(--amber);padding-left:12px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+#body{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 16px 14px;margin-top:8px}
+#body ul{padding-left:20px;margin:8px 0 0}
+#body li{margin:4px 0}
+footer{color:var(--muted);font-size:.88rem;margin-top:18px}
+#err{padding:20px;color:#c3cde4}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Parkinson’s Disease in 3D</h1>
+<p class="lead">Rotate the glass brain to find the substantia nigra, where dopamine is made. Then drag the slider to see what happens as these neurons are lost.</p>
+
+<div id="stage">
+  <div class="ctrl">
+    <button id="spin" aria-pressed="false">Auto-rotate</button>
+    <button id="cx" aria-pressed="true">Glass cortex</button>
+    <button id="zin" aria-label="Zoom in">Zoom +</button>
+    <button id="zout" aria-label="Zoom out">Zoom −</button>
+    <button id="reset">Reset view</button>
+  </div>
+  <div class="key">
+    <span><i style="background:#f2b53a"></i>Substantia nigra and dopamine</span>
+    <span><i style="background:#3fb6c4"></i>Striatum (caudate and putamen)</span>
+  </div>
+</div>
+
+<div class="panel">
+  <label for="v">Dopamine neurons remaining: <b id="pct">100%</b></label>
+  <input type="range" id="v" min="15" max="100" value="100">
+  <div class="ends"><span>Healthy</span><span>Large loss</span></div>
+  <p id="state"></p>
+</div>
+
+<div class="tabs" id="tabs">
+  <button data-t="what" aria-pressed="true">What happens</button>
+  <button data-t="sym" aria-pressed="false">Symptoms</button>
+  <button data-t="tx" aria-pressed="false">Treatment</button>
+</div>
+<section id="body" aria-live="polite"></section>
+<footer>For learning only. This is a simplified model and cannot diagnose anything. Check details against your textbook.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const TXT={
+ what:`<h2>What happens</h2><ul>
+ <li>The <b>substantia nigra</b> (“black substance”) in the midbrain makes a chemical messenger called <b>dopamine</b>.</li>
+ <li>Dopamine travels along the nigrostriatal pathway to the <b>striatum</b>, which helps the basal ganglia plan smooth, controlled movement.</li>
+ <li>In Parkinson’s disease these dopamine neurons slowly die. Movement symptoms usually appear after a large share of them, often estimated at half or more, are gone.</li>
+ <li>Affected neurons contain clumps of a protein called alpha-synuclein (Lewy bodies). The exact cause is still not fully known; genes and environment both play a part.</li></ul>`,
+ sym:`<h2>Symptoms</h2><ul>
+ <li><b>Tremor</b> at rest, often starting in one hand.</li>
+ <li><b>Bradykinesia</b>: movements become slow and small.</li>
+ <li><b>Rigidity</b>: stiff muscles.</li>
+ <li><b>Balance problems</b>, usually in later stages.</li>
+ <li>Non-movement signs can come earlier: weaker sense of smell, sleep problems, constipation and low mood.</li></ul>`,
+ tx:`<h2>Treatment</h2><ul>
+ <li>There is no cure yet, but symptoms can be managed well for many years.</li>
+ <li><b>Levodopa</b> is a medicine the brain turns into dopamine, usually given with carbidopa.</li>
+ <li><b>Deep brain stimulation</b> uses thin electrodes in the brain that send small electrical pulses to calm movement symptoms.</li>
+ <li>Exercise, physiotherapy and speech therapy help movement and daily life.</li>
+ <li>The disease is named after Dr James Parkinson, who described it in 1817.</li></ul>`
+};
+const body=document.getElementById("body");
+function tab(t){body.innerHTML=TXT[t];document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));}
+document.getElementById("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)tab(b.dataset.t)});
+tab("what");
+
+(function(){
+const stage=document.getElementById("stage");
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}catch(e){stage.insertAdjacentHTML("afterbegin",'<p id="err">Your browser could not start 3D graphics. Try a recent Chrome, Edge or Firefox.</p>');return;}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+stage.prepend(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(38,1,.1,50);
+camera.position.set(0,0,4.6);
+scene.add(new THREE.AmbientLight(0xffffff,.6));
+const d1=new THREE.DirectionalLight(0xffffff,.8);d1.position.set(3,4,5);scene.add(d1);
+const d2=new THREE.DirectionalLight(0x7aa2ff,.5);d2.position.set(-4,-2,-3);scene.add(d2);
+const brain=new THREE.Group();scene.add(brain);brain.position.y=.45;
+
+const glass=[];
+function hemi(s){
+  const g=new THREE.SphereGeometry(1,100,76),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const f=Math.sin(7*x+3*y)*Math.sin(8*y-2*z)+.7*Math.sin(9*z+2*x)*Math.sin(6*x-4*y);
+    const r=1+.07*(Math.abs(f)-.5);let px=x*r;
+    if(s*px<0)px*=.25;
+    p.setXYZ(i,px*.62+s*.66,y*r*.82,z*r*1.15);
+  }
+  g.computeVertexNormals();
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x9fb6ff,roughness:.35,transparent:true,opacity:.2,depthWrite:false}));
+  brain.add(m);glass.push(m);
+}
+hemi(1);hemi(-1);
+const cg=new THREE.SphereGeometry(1,60,44),cp=cg.attributes.position;
+for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i),r=1+.05*Math.sin(34*y);cp.setXYZ(i,x*r*.78,y*r*.36,z*r*.52);}
+cg.computeVertexNormals();
+const cere=new THREE.Mesh(cg,new THREE.MeshStandardMaterial({color:0x9fb6ff,transparent:true,opacity:.22,depthWrite:false}));cere.position.set(0,-.7,-.85);brain.add(cere);glass.push(cere);
+const stem=new THREE.Mesh(new THREE.CylinderGeometry(.16,.12,.95,28),new THREE.MeshStandardMaterial({color:0x9fb6ff,transparent:true,opacity:.28,depthWrite:false}));
+stem.position.set(0,-.95,-.25);stem.rotation.x=-.25;brain.add(stem);glass.push(stem);
+
+const sphere=new THREE.SphereGeometry(1,32,24);
+const stri=[],nigra=[],tubes=[],pts=[],curves=[];
+const N=70;
+[1,-1].forEach(s=>{
+  const mk=(c,sc,pos,rot)=>{const m=new THREE.Mesh(sphere,new THREE.MeshStandardMaterial({color:c,roughness:.4,emissive:c,emissiveIntensity:.5}));m.scale.set(...sc);m.position.set(...pos);if(rot)m.rotation.set(...rot);brain.add(m);return m;};
+  stri.push(mk(0x3fb6c4,[.1,.15,.26],[s*.5,-.03,.3]));
+  stri.push(mk(0x3fb6c4,[.09,.09,.28],[s*.28,.2,.3],[.25,0,0]));
+  nigra.push(mk(0xf2b53a,[.1,.05,.17],[s*.17,-.55,-.1]));
+  const c=new THREE.CatmullRomCurve3([[.17,-.55,-.1],[.25,-.42,.02],[.38,-.2,.15],[.48,-.03,.28]].map(a=>new THREE.Vector3(a[0]*s,a[1],a[2])));
+  curves.push(c);
+  const t=new THREE.Mesh(new THREE.TubeGeometry(c,40,.012,6),new THREE.MeshBasicMaterial({color:0xf2b53a,transparent:true,opacity:.3,depthWrite:false}));
+  brain.add(t);tubes.push(t);
+  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(N*3),3));
+  const P=new THREE.Points(g,new THREE.PointsMaterial({color:0xffd27a,size:.055,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+  P.frustumCulled=false;brain.add(P);pts.push(P);
+});
+
+const slider=document.getElementById("v"),pct=document.getElementById("pct"),state=document.getElementById("state");
+let v=1;
+const amber=new THREE.Color(0xf2b53a),grey=new THREE.Color(0x4a5066),teal=new THREE.Color(0x3fb6c4),dull=new THREE.Color(0x4f6272);
+function update(){
+  const val=+slider.value;v=val/100;pct.textContent=val+"%";
+  nigra.forEach(m=>{m.material.color.copy(grey).lerp(amber,v);m.material.emissive.copy(m.material.color);m.material.emissiveIntensity=.1+.7*v;m.scale.y=.02+.03*v+.0;});
+  stri.forEach(m=>{m.material.color.copy(dull).lerp(teal,v);m.material.emissive.copy(m.material.color);m.material.emissiveIntensity=.1+.45*v;});
+  tubes.forEach(t=>t.material.opacity=.05+.3*v);
+  pts.forEach(P=>P.geometry.setDrawRange(0,Math.round(v*N)));
+  state.textContent=val>=85?"Healthy: plenty of dopamine reaches the striatum, so movement is smooth.":val>=55?"Neurons are being lost, but there are usually no clear movement symptoms yet.":"Large loss: too little dopamine reaches the striatum, and tremor, slowness and stiffness appear.";
+}
+slider.addEventListener("input",update);update();
+nigra.forEach(m=>m.scale.y=.05);
+
+const home={x:.15,y:-.9};brain.rotation.set(home.x,home.y,0);
+let auto=false,zoom=4.6,showGlass=true;
+const spin=document.getElementById("spin");
+if(!matchMedia("(prefers-reduced-motion:reduce)").matches){auto=true;spin.setAttribute("aria-pressed","true");}
+spin.onclick=()=>{auto=!auto;spin.setAttribute("aria-pressed",auto)};
+const cx=document.getElementById("cx");
+cx.onclick=()=>{showGlass=!showGlass;glass.forEach(m=>m.visible=showGlass);cx.setAttribute("aria-pressed",showGlass)};
+document.getElementById("zin").onclick=()=>zoom=Math.max(2,zoom-.5);
+document.getElementById("zout").onclick=()=>zoom=Math.min(9,zoom+.5);
+document.getElementById("reset").onclick=()=>{brain.rotation.set(home.x,home.y,0);zoom=4.6;};
+stage.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.min(9,Math.max(2,zoom+e.deltaY*.004));},{passive:false});
+const ptr=new Map();let pinch=0;
+stage.addEventListener("pointerdown",e=>{if(e.target.closest(".ctrl"))return;stage.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});});
+stage.addEventListener("pointermove",e=>{
+  const o=ptr.get(e.pointerId);if(!o)return;
+  const dx=e.clientX-o.x,dy=e.clientY-o.y;o.x=e.clientX;o.y=e.clientY;
+  if(ptr.size===2){const[a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch)zoom=Math.min(9,Math.max(2,zoom-(d-pinch)*.012));pinch=d;return;}
+  brain.rotation.y+=dx*.01;brain.rotation.x=Math.max(-1.5,Math.min(1.5,brain.rotation.x+dy*.01));
+});
+const up=e=>{ptr.delete(e.pointerId);pinch=0};
+stage.addEventListener("pointerup",up);stage.addEventListener("pointercancel",up);
+function size(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+new ResizeObserver(size).observe(stage);size();
+
+const reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
+(function loop(t){
+  if(auto&&!ptr.size)brain.rotation.y+=.004;
+  camera.position.z+=(zoom-camera.position.z)*.12;
+  pts.forEach((P,k)=>{
+    const a=P.geometry.attributes.position,c=curves[k],n=Math.round(v*N);
+    for(let i=0;i<n;i++){const u=reduce?i/N:((t*.00025)+i/N)%1,q=c.getPoint(u);a.setXYZ(i,q.x,q.y,q.z);}
+    a.needsUpdate=true;
+  });
+  renderer.render(scene,camera);requestAnimationFrame(loop);
+})(0);
+})();
+</script>
+</body>
+</html>
